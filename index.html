@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Galactic &amp; Habitable Worlds Atlas — NASA &amp; PHL Interactive Chart</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header Bar -->
+    <header class="top-bar">
+      <div class="brand-group">
+        <div class="brand-mark" aria-hidden="true">
+          <span class="orbit-ring"></span>
+          <span class="orbit-dot"></span>
+        </div>
+        <div>
+          <h1 class="brand-title">Galactic &amp; Habitable Worlds Atlas</h1>
+          <div class="brand-subtitle" id="dataset-stats-badge">
+            Loading NASA Exoplanet Archive &amp; PHL Habitable Worlds Catalog…
+          </div>
+        </div>
+      </div>
+
+      <nav class="view-tabs" role="tablist" aria-label="Atlas Views">
+        <button class="view-tab active" data-view="map" role="tab" aria-selected="true">
+          Cosmic Map (2D)
+        </button>
+        <button class="view-tab" data-view="map3d" role="tab" aria-selected="false">
+          3D Orbital &amp; Galactic
+        </button>
+        <button class="view-tab" data-view="hz" role="tab" aria-selected="false">
+          Habitable Zone Chart
+        </button>
+        <button class="view-tab" data-view="catalog" role="tab" aria-selected="false">
+          Catalog &amp; Compare
+        </button>
+      </nav>
+
+      <div class="header-actions">
+        <div class="search-wrap">
+          <input
+            type="search"
+            id="global-search"
+            class="search-input"
+            placeholder="Search planet, star, or galaxy…"
+            autocomplete="off"
+            aria-label="Search celestial objects"
+          />
+          <div id="search-results" class="search-dropdown hidden" role="listbox"></div>
+        </div>
+        <button id="btn-methodology" class="btn-primary-outline">
+          Human Life &amp; Methodology
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <div class="workspace">
+      <!-- Left Filter Sidebar -->
+      <aside id="filter-sidebar" class="sidebar">
+        <div class="sidebar-header">
+          <div>
+            <h2>Filters &amp; Highlights</h2>
+            <div id="filter-match-summary" class="match-summary">Showing all mapped objects</div>
+          </div>
+          <button id="btn-toggle-sidebar" class="icon-btn" title="Collapse Filters" aria-label="Collapse Filters">
+            ⟨
+          </button>
+        </div>
+
+        <div class="filter-mode-bar">
+          <span class="mode-label">Filter Effect:</span>
+          <div class="segmented" role="group" aria-label="Filter effect mode">
+            <button id="mode-highlight" class="seg-btn active" data-mode="highlight">Highlight</button>
+            <button id="mode-isolate" class="seg-btn" data-mode="isolate">Isolate</button>
+          </div>
+        </div>
+
+        <div class="filter-mode-bar">
+          <span class="mode-label">Orbit Shape:</span>
+          <div class="segmented" role="group" aria-label="Orbit shape mode">
+            <button id="orbit-schematic" class="seg-btn active" data-orbit="schematic">Schematic</button>
+            <button id="orbit-realistic" class="seg-btn" data-orbit="realistic">Realistic</button>
+          </div>
+        </div>
+
+        <div class="sidebar-scroll">
+          <!-- Quick Presets -->
+          <section class="filter-group">
+            <h3>Quick Highlights</h3>
+            <div class="preset-grid">
+              <button class="preset-btn" data-preset="all_habitable">All Potentially Habitable</button>
+              <button class="preset-btn" data-preset="conservative">Conservative HZ Only</button>
+              <button class="preset-btn" data-preset="gk_habitable">Sun-Like (G &amp; K) HZ</button>
+              <button class="preset-btn" data-preset="earth_sized">Earth-Sized Worlds</button>
+              <button class="preset-btn" data-preset="nearby_stars">Adjacent Stars (&le; 20 ly)</button>
+              <button class="preset-btn" data-preset="galaxies">Galaxies &amp; Extragalactic</button>
+            </div>
+          </section>
+
+          <!-- Habitability Status -->
+          <section class="filter-group">
+            <h3>Habitability Status</h3>
+            <label class="chk-row">
+              <input type="checkbox" class="flt-hab" value="earth" />
+              <span class="swatch sw-earth"></span>
+              <span>Earth (Known Human Life)</span>
+              <span class="cnt" id="cnt-hab-earth">0</span>
+            </label>
+            <label class="chk-row">
+              <input type="checkbox" class="flt-hab" value="conservative" />
+              <span class="swatch sw-con"></span>
+              <span>Conservative HZ (Rocky)</span>
+              <span class="cnt" id="cnt-hab-con">0</span>
+            </label>
+            <label class="chk-row">
+              <input type="checkbox" class="flt-hab" value="optimistic" />
+              <span class="swatch sw-opt"></span>
+              <span>Optimistic HZ (Super-Earth)</span>
+              <span class="cnt" id="cnt-hab-opt">0</span>
+            </label>
+            <label class="chk-row">
+              <input type="checkbox" class="flt-hab" value="ocean_moon" />
+              <span class="swatch sw-moon"></span>
+              <span>Subsurface Ocean Moon</span>
+              <span class="cnt" id="cnt-hab-moon">0</span>
+            </label>
+            <label class="chk-row">
+              <input type="checkbox" class="flt-hab" value="extragalactic_candidate" />
+              <span class="swatch sw-extra"></span>
+              <span>Extragalactic Candidate</span>
+              <span class="cnt" id="cnt-hab-extra">0</span>
+            </label>
+            <label class="chk-row">
+              <input type="checkbox" class="flt-hab" value="none" />
+              <span class="swatch sw-none"></span>
+              <span>Non-Habitable / Sibling</span>
+              <span class="cnt" id="cnt-hab-none">0</span>
+            </label>
+          </section>
+
+          <!-- Planet Class -->
+          <section class="filter-group">
+            <h3>Planet &amp; Body Type</h3>
+            <label class="chk-row">
+              <input type="checkbox" class="flt-pclass" value="terrestrial" />
+              <span>Terrestrial / Rocky (&le; 1.55 R<sub>&oplus;</sub>)</span>
+            </label>
+            <label class="chk-row">
+              <input type="checkbox" class="flt-pclass" value="super_earth" />
+              <span>Super-Earth (1.55–2.1 R<sub>&oplus;</sub>)</span>
+            </label>
+            <label class="chk-row">
+              <input type="checkbox" class="flt-pclass" value="sub_neptune" />
+              <span>Sub-Neptune / Ice Giant</span>
+            </label>
+            <label class="chk-row">
+              <input type="checkbox" class="flt-pclass" value="gas_giant" />
+              <span>Gas Giant (Jovian)</span>
+            </label>
+            <label class="chk-row">
+              <input type="checkbox" class="flt-pclass" value="dwarf_moon" />
+              <span>Dwarf Planet / Moon</span>
+            </label>
+          </section>
+
+          <!-- Star Spectral Type -->
+          <section class="filter-group">
+            <h3>Sun / Star Spectral Type</h3>
+            <div class="chip-grid">
+              <button class="spec-chip" data-spec="O"><span class="dot-spec spec-O"></span>O</button>
+              <button class="spec-chip" data-spec="B"><span class="dot-spec spec-B"></span>B</button>
+              <button class="spec-chip" data-spec="A"><span class="dot-spec spec-A"></span>A</button>
+              <button class="spec-chip" data-spec="F"><span class="dot-spec spec-F"></span>F</button>
+              <button class="spec-chip" data-spec="G"><span class="dot-spec spec-G"></span>G (Sun)</button>
+              <button class="spec-chip" data-spec="K"><span class="dot-spec spec-K"></span>K</button>
+              <button class="spec-chip" data-spec="M"><span class="dot-spec spec-M"></span>M (Red)</button>
+              <button class="spec-chip" data-spec="BD"><span class="dot-spec spec-BD"></span>Brown Dwarf</button>
+              <button class="spec-chip" data-spec="WD"><span class="dot-spec spec-WD"></span>White Dwarf</button>
+            </div>
+          </section>
+
+          <!-- Galaxies -->
+          <section class="filter-group">
+            <h3>Galaxy</h3>
+            <div id="galaxy-filter-list" class="galaxy-filter-list"></div>
+          </section>
+
+          <!-- Discovery Method -->
+          <section class="filter-group">
+            <h3>Detection Method</h3>
+            <div class="chip-grid">
+              <button class="disc-chip" data-disc="solar_system">Solar System</button>
+              <button class="disc-chip" data-disc="transit">Transit</button>
+              <button class="disc-chip" data-disc="radial_velocity">Radial Velocity</button>
+              <button class="disc-chip" data-disc="other">Microlensing / Other</button>
+            </div>
+          </section>
+
+          <!-- Sliders -->
+          <section class="filter-group">
+            <div class="slider-head">
+              <label for="slider-dist">Max Distance</label>
+              <span id="val-dist" class="slider-val">All Distances</span>
+            </div>
+            <input type="range" id="slider-dist" min="0" max="100" value="100" />
+
+            <div class="slider-head" style="margin-top: 12px;">
+              <label for="slider-esi">Min Earth Similarity (ESI)</label>
+              <span id="val-esi" class="slider-val">0.00</span>
+            </div>
+            <input type="range" id="slider-esi" min="0" max="95" step="5" value="0" />
+          </section>
+        </div>
+
+        <div class="sidebar-footer">
+          <button id="btn-reset-filters" class="btn-reset">Reset All Filters</button>
+        </div>
+      </aside>
+
+      <!-- Re-open sidebar button when collapsed -->
+      <button id="btn-open-sidebar" class="sidebar-reopen hidden" title="Show Filters">
+        Filters ⟩
+      </button>
+
+      <!-- Center Stage -->
+      <main class="stage">
+        <!-- VIEW 1: COSMIC MAP (2D) -->
+        <section id="view-map" class="view-pane active">
+          <canvas id="cosmic-canvas"></canvas>
+
+          <!-- Discrete 1-Row Top Legend Strip -->
+          <div class="map-top-legend">
+            <div class="legend-items">
+              <span><i class="swatch sw-earth"></i>Earth</span>
+              <span><i class="swatch sw-con"></i>Conservative HZ</span>
+              <span><i class="swatch sw-opt"></i>Optimistic HZ</span>
+              <span><i class="swatch sw-moon"></i>Ocean Moon</span>
+              <span><i class="swatch sw-extra"></i>Extragalactic Candidate</span>
+              <span><i class="swatch sw-gal"></i>Galaxy Halo</span>
+            </div>
+            <div class="legend-hint">Scroll: zoom &bull; Drag: pan &bull; Click any object or galaxy halo to focus</div>
+          </div>
+
+          <!-- Focused System / Galaxy Return Pill (2D) -->
+          <div id="focused-galaxy-banner" class="focused-galaxy-banner hidden">
+            <span id="focused-galaxy-label">Focused View</span>
+            <button id="btn-return-milkyway" class="btn-return-mw">&larr; Return to Milky Way</button>
+          </div>
+
+          <!-- Bottom HUD (Scale Jump Bar + Zoom Controls) -->
+          <div class="map-bottom-hud">
+            <div class="scale-bar" role="group" aria-label="Zoom Scale Presets">
+              <button class="scale-btn" data-scale="solar">Solar System</button>
+              <button class="scale-btn" data-scale="nearby">Nearby (20 ly)</button>
+              <button class="scale-btn active" data-scale="local">Local (100 ly)</button>
+              <button class="scale-btn" data-scale="hz81">All 81 HZ (5k ly)</button>
+              <button class="scale-btn" data-scale="milkyway">Milky Way (50k ly)</button>
+              <button class="scale-btn" data-scale="galaxies">Galaxies (4 Gly)</button>
+            </div>
+
+            <div class="zoom-controls">
+              <div id="scale-readout" class="scale-readout">Radius: ~100 ly</div>
+              <div class="zoom-btn-group">
+                <button id="btn-zoom-in" class="zoom-btn" title="Zoom In (+)">+</button>
+                <button id="btn-zoom-out" class="zoom-btn" title="Zoom Out (−)">&minus;</button>
+                <button id="btn-zoom-reset" class="zoom-btn text-btn" title="Reset View">Reset</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 2: 3D ORBITAL & GALACTIC MAP -->
+        <section id="view-map3d" class="view-pane">
+          <canvas id="canvas-3d"></canvas>
+
+          <div class="map-top-legend">
+            <div class="legend-items">
+              <span><i class="swatch sw-earth"></i>Earth</span>
+              <span><i class="swatch sw-con"></i>Conservative HZ</span>
+              <span><i class="swatch sw-opt"></i>Optimistic HZ</span>
+              <span><i class="swatch sw-gal"></i>Galactic / Orbital Plane</span>
+            </div>
+            <div class="legend-hint">Drag: orbit &bull; Shift+Drag: pan &bull; Scroll: zoom to cursor &bull; Click star/galaxy to focus</div>
+          </div>
+
+          <!-- Focused System / Galaxy Return Pill (3D) -->
+          <div id="focused-3d-banner" class="focused-galaxy-banner hidden">
+            <span id="focused-3d-label">Focused System</span>
+            <button id="btn-3d-return-mw" class="btn-return-mw">&larr; Return to Milky Way</button>
+          </div>
+
+          <div class="map-bottom-hud">
+            <div class="hud-left-stack">
+              <div class="scale-bar" role="group" aria-label="3D Camera Tilt">
+                <button class="tilt3d-btn" data-tilt="top">Top-Down (90&deg;)</button>
+                <button class="tilt3d-btn active" data-tilt="persp">Perspective (35&deg;)</button>
+                <button class="tilt3d-btn" data-tilt="edge">Edge-On Plane (4&deg;)</button>
+              </div>
+              <div class="scale-bar" role="group" aria-label="3D Scale Presets">
+                <button class="scale3d-btn active" data-scale3d="solar">Solar System</button>
+                <button class="scale3d-btn" data-scale3d="nearby">Nearby (20 ly)</button>
+                <button class="scale3d-btn" data-scale3d="local">Local (100 ly)</button>
+                <button class="scale3d-btn" data-scale3d="hz81">All 81 HZ (5k ly)</button>
+                <button class="scale3d-btn" data-scale3d="milkyway">Milky Way (50k ly)</button>
+                <button class="scale3d-btn" data-scale3d="galaxies">Galaxies</button>
+              </div>
+            </div>
+
+            <div class="zoom-controls">
+              <div id="scale3d-readout" class="scale-readout">3D Solar System (Ecliptic Plane)</div>
+              <div class="zoom-btn-group">
+                <button id="btn-3d-mw" class="zoom-btn text-btn" title="Return to Milky Way">Milky Way</button>
+                <button id="btn-3d-zoom-in" class="zoom-btn" title="Zoom In">+</button>
+                <button id="btn-3d-zoom-out" class="zoom-btn" title="Zoom Out">&minus;</button>
+                <button id="btn-3d-reset" class="zoom-btn text-btn" title="Reset 3D Camera">Reset</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 2: HABITABLE ZONE CHART -->
+        <section id="view-hz" class="view-pane">
+          <div class="hz-header-banner">
+            <div>
+              <h2>Kopparapu et al. (2014) Circumstellar Habitable Zone Diagram</h2>
+              <p>
+                Plots stellar effective temperature (T<sub>eff</sub>) against incoming stellar flux (S<sub>&oplus;</sub>).
+                Shaded zones show where 1D radiative-convective climate models permit liquid surface water.
+              </p>
+            </div>
+            <div class="hz-controls">
+              <button id="btn-hz-reset" class="btn-secondary-sm">Reset Chart Zoom</button>
+            </div>
+          </div>
+          <div class="hz-canvas-wrap">
+            <canvas id="hz-canvas"></canvas>
+          </div>
+        </section>
+
+        <!-- VIEW 3: CATALOG & COMPARE TABLE -->
+        <section id="view-catalog" class="view-pane">
+          <div class="catalog-toolbar">
+            <div class="catalog-subtabs" role="tablist">
+              <button class="cat-tab active" data-cat="habitable">Potentially Habitable Worlds</button>
+              <button class="cat-tab" data-cat="solar">Solar System</button>
+              <button class="cat-tab" data-cat="nearby_stars">Adjacent Stars (&le; 20 ly)</button>
+              <button class="cat-tab" data-cat="all_stars">All Mapped Stars</button>
+              <button class="cat-tab" data-cat="galaxies">Galaxies</button>
+            </div>
+            <div id="catalog-count-label" class="catalog-count"></div>
+          </div>
+          <div class="table-scroll">
+            <table id="catalog-table" class="data-table">
+              <thead id="catalog-thead"></thead>
+              <tbody id="catalog-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Floating Canvas Hover Tooltip -->
+        <div id="hover-tooltip" class="hover-tooltip hidden"></div>
+      </main>
+
+      <!-- Right Object Inspector Drawer -->
+      <aside id="inspector-drawer" class="inspector hidden" aria-label="Celestial Object Details">
+        <div class="inspector-topbar">
+          <span id="insp-kind-label" class="insp-kind">OBJECT</span>
+          <div class="insp-top-actions">
+            <button id="btn-insp-locate" class="btn-locate" title="Center this object on the Cosmic Map">
+              Center on Map
+            </button>
+            <button id="btn-close-inspector" class="icon-btn" title="Close Inspector (Esc)" aria-label="Close">
+              &times;
+            </button>
+          </div>
+        </div>
+        <div id="inspector-body" class="inspector-body"></div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Human Life & Habitability Methodology Modal -->
+  <div id="methodology-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="modal-title">Specifications for Human Life &amp; Habitability Methodology</h2>
+          <p class="modal-sub">How NASA, UPR Arecibo PHL, and exoplanet astronomers identify potentially habitable worlds</p>
+        </div>
+        <button id="btn-close-modal" class="icon-btn" aria-label="Close modal">&times;</button>
+      </div>
+
+      <div class="modal-tabs">
+        <button class="modal-tab active" data-mtab="human">1. Specs for Human Life</button>
+        <button class="modal-tab" data-mtab="method">2. Scientific Methodology</button>
+        <button class="modal-tab" data-mtab="galaxies">3. Galaxies &amp; Sources</button>
+      </div>
+
+      <div class="modal-content" id="modal-body-content"></div>
+    </div>
+  </div>
+
+  <script src="data/cosmos_data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
