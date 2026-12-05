@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Galactic &amp; Habitable Worlds Atlas — NASA &amp; PHL Interactive Chart</title>
+  <title>Galactic Habitable Worlds Atlas</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🪐</text></svg>" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -15,12 +16,7 @@
           <span class="orbit-ring"></span>
           <span class="orbit-dot"></span>
         </div>
-        <div>
-          <h1 class="brand-title">Galactic &amp; Habitable Worlds Atlas</h1>
-          <div class="brand-subtitle" id="dataset-stats-badge">
-            Loading NASA Exoplanet Archive &amp; PHL Habitable Worlds Catalog…
-          </div>
-        </div>
+        <h1 class="brand-title">Galactic Habitable Worlds Atlas</h1>
       </div>
 
       <nav class="view-tabs" role="tablist" aria-label="Atlas Views">
@@ -52,6 +48,9 @@
         </div>
         <button id="btn-methodology" class="btn-primary-outline">
           Human Life &amp; Methodology
+        </button>
+        <button id="btn-about" class="btn-primary-outline">
+          About
         </button>
       </div>
     </header>
@@ -400,6 +399,32 @@
       </div>
 
       <div class="modal-content" id="modal-body-content"></div>
+    </div>
+  </div>
+
+  <!-- About Modal -->
+  <div id="about-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="about-modal-title">
+    <div class="modal-card modal-card-sm">
+      <div class="modal-header">
+        <div>
+          <h2 id="about-modal-title">About Galactic Habitable Worlds Atlas</h2>
+          <p class="modal-sub" id="about-stats-summary">Loading NASA Exoplanet Archive &amp; PHL dataset summary…</p>
+        </div>
+        <button id="btn-close-about" class="icon-btn" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-content about-modal-body">
+        <p class="about-lead">
+          Galactic Habitable Worlds Atlas is an interactive scientific sky-atlas designed to make the real cosmos intuitive: explore our Solar System, neighboring star systems, every confirmed and candidate potentially habitable exoplanet from NASA and the PHL Habitable Worlds Catalog, and landmark neighboring galaxies up to billions of light-years away.
+        </p>
+        <div class="about-section-box">
+          <h3>What You Can Do</h3>
+          <ul>
+            <li><strong>Zoom freely in 2D &amp; 3D:</strong> Start at the Solar System, inspect true-inclination 3D planetary orbital planes, zoom smoothly out to Milky Way &amp; intergalactic scales, and see elliptical Keplerian orbits plus the Sun's 26,670-ly galactic orbit using the <em>Realistic</em> orbit toggle.</li>
+            <li><strong>Focus on stars &amp; external galaxies:</strong> Click any star system or galaxy ring to zoom directly inside it and inspect its exoplanets, habitable zones, or real Hubble/Webb/Chandra astronomical landmarks.</li>
+            <li><strong>Filter, compare &amp; inspect:</strong> Highlight or isolate worlds by habitability tier, planet class, host star type, discovery method, or galaxy, then click any object for Earth/Sun comparisons, real imagery, and primary NASA/PHL links.</li>
+          </ul>
+        </div>
+      </div>
     </div>
   </div>
 

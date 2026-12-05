@@ -1,6 +1,6 @@
-# Galactic & Habitable Worlds Interactive Atlas
+# Galactic Habitable Worlds Atlas
 
-An interactive HTML5 astronomical atlas mapping our Solar System, adjacent star systems, **all 81 known potentially habitable exoplanets** (Conservative & Optimistic samples), and neighboring galaxies—with scientific specs for human life and habitable zone methodology.
+An interactive HTML5 astronomical atlas mapping our Solar System, adjacent star systems, **all 81 known potentially habitable exoplanets** (Conservative & Optimistic samples), real extragalactic landmarks, and 13 galaxies—with scientific specs for human life and habitable zone methodology.
 
 **Live GitHub Pages URL:** https://nemanja-agent.github.io/galactic_map/
 
@@ -8,9 +8,9 @@ An interactive HTML5 astronomical atlas mapping our Solar System, adjacent star 
 
 ## Features
 
-- **Cosmic Map (2D):** Logarithmic multi-scale view spanning Solar System AU orbits, nearby stars (`<= 20 ly`), Milky Way exoplanet host systems (`~5,000 ly`), the Milky Way halo (`52.8 kly`), and 12 featured galaxies up to `3.8 Gly`. Click any star system or external galaxy halo to focus directly on its orbits or internal candidates.
+- **Cosmic Map (2D):** Logarithmic multi-scale view spanning Solar System AU orbits, nearby stars (`<= 20 ly`), Milky Way exoplanet host systems (`~5,000 ly`), the Milky Way halo (`52.8 kly`), and 13 featured galaxies up to `3.8 Gly` populated with candidate systems and Hubble/Webb/Chandra astronomical landmarks. Click any star system or external galaxy halo to focus directly on its orbits or interior, and seamlessly zoom back out across every scale.
 - **3D Orbital & Galactic View:** Interactive 3D perspective projection (`drag` to tilt/orbit, `Shift+drag` to pan, `scroll` to zoom to cursor) showing true NASA Solar System orbital plane inclinations (`Mercury 7.0°`, `Pluto 17.2°`, etc.), 3D habitable zone bands, and `(glon, glat)` galactic coordinates with drop-stems to the reference plane.
-- **Orbit Shape Toggle:** Switch between **Schematic** (circular) and **Realistic** (eccentric Keplerian ellipses with true focus and perihelion orientation) across 2D, 3D, and the Inspector Mini-Orrery.
+- **Orbit Shape Toggle:** Switch between **Schematic** (circular) and **Realistic** (eccentric Keplerian ellipses with true focus, perihelion orientation, measured exoplanet eccentricities $e$, and the Sun's `~230 Myr` galactic orbit around Sagittarius A\*) across 2D, 3D, and the Inspector Mini-Orrery.
 - **Kopparapu Habitable Zone Chart:** Interactive $T_{\text{eff}}$ vs. stellar insolation flux ($S_\oplus$) diagram plotted with exact Kopparapu et al. (2014) Conservative and Optimistic climate limits.
 - **Filters & Object Inspector:** Filter by habitability tier, planet class, host star spectral type (`O`–`M`, Brown/White Dwarf), galaxy, detection method, distance, and Earth Similarity Index (ESI). Click any body to inspect verified NASA/ESA/Wikimedia imagery (with procedural Canvas fallback), distance to Earth/Sun, side-by-side Earth/Sun/Milky Way comparisons, mini-orrery, and links to NASA/SIMBAD/Wikipedia.
 - **Human Life & Methodology Modal:** Accessible explanations of human physiological planetary requirements, Kopparapu (2014) HZ equations, rocky radius/mass cutoffs, ESI, JWST spectroscopy, and extragalactic context.

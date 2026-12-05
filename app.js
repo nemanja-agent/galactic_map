@@ -131,6 +131,7 @@
   function fmtDistanceLy(ly) {
     if (ly === null || ly === undefined) return "—";
     if (ly === 0) return "0 ly (Solar System)";
+    if (ly >= 1e9) return `${(ly / 1e9).toFixed(2)} Gly`;
     if (ly >= 1e6) return `${(ly / 1e6).toFixed(2)} Mly`;
     if (ly >= 1000) return `${Math.round(ly).toLocaleString()} ly`;
     return `${ly.toFixed(2)} ly`;
@@ -305,12 +306,14 @@
     if (star.galaxyId !== "gal_milky_way") {
       const gal = GALAXY_BY_ID.get(star.galaxyId);
       const gpos = gal ? galaxyWorldPos(gal) : { wx: 0, wy: 0, wz: 0 };
-      const ang = (star.name.charCodeAt(0) * 1.3) % (Math.PI * 2);
+      const peers = DATA.stars.filter((x) => x.galaxyId === star.galaxyId);
+      const idx = Math.max(0, peers.findIndex((x) => x.id === star.id));
+      const ang = (idx / Math.max(1, peers.length)) * Math.PI * 2 + 0.55;
       const off = state.focusedGalaxyId === star.galaxyId ? 38 : 14;
       return {
         wx: gpos.wx + Math.cos(ang) * off,
         wy: gpos.wy + Math.sin(ang) * off,
-        wz: gpos.wz + 4,
+        wz: gpos.wz + 4 * (idx % 2 === 0 ? 1 : -1),
       };
     }
     const r = worldDistFromLy(star.distanceLy);
@@ -349,11 +352,73 @@
     };
   }
 
+  function minCosmicZoom(canvas) {
+    const halfPx = canvas ? Math.max(180, Math.min(canvas.clientWidth || 900, canvas.clientHeight || 680) * 0.44) : 290;
+    return halfPx / worldDistFromLy(12000000000);
+  }
+
   function animateCamera(tx, ty, tzoom) {
     state.cam.targetX = tx;
     state.cam.targetY = ty;
-    state.cam.targetZoom = Math.max(0.11, Math.min(40, tzoom));
+    state.cam.targetZoom = Math.max(minCosmicZoom($("#cosmic-canvas")), Math.min(40, tzoom));
     state.cam.animating = true;
+  }
+
+  function maybeAutoExitFocusOnZoomOut(is3D, nextZoom) {
+    if (state.focusedStarId && nextZoom < 2.2) {
+      const s = STAR_BY_ID.get(state.focusedStarId);
+      state.focusedStarId = null;
+      if (s && s.galaxyId !== "gal_milky_way") {
+        focusExternalGalaxy(s.galaxyId);
+        return true;
+      }
+      const spos = s ? starWorldPos(s) : { wx: 0, wy: 0, wz: 0 };
+      const landZoom = s && s.isSolarSystem ? 3.5 : 2.8;
+      if (is3D) {
+        state.cam3d.tx = state.cam3d.targetTx = spos.wx;
+        state.cam3d.ty = state.cam3d.targetTy = spos.wy;
+        state.cam3d.tz = state.cam3d.targetTz = spos.wz;
+        state.cam3d.zoom = state.cam3d.targetZoom = landZoom;
+        state.cam3d.animating = false;
+        $$(".scale3d-btn").forEach((b) => b.classList.remove("active"));
+        updateFocusBanners();
+        update3DScaleReadout();
+      } else {
+        state.cam.x = state.cam.targetX = spos.wx;
+        state.cam.y = state.cam.targetY = spos.wy;
+        state.cam.zoom = state.cam.targetZoom = landZoom;
+        state.cam.animating = false;
+        $$(".scale-btn").forEach((b) => b.classList.remove("active"));
+        updateFocusBanners();
+        updateScaleReadout();
+      }
+      return true;
+    }
+    if (state.focusedGalaxyId && nextZoom < 0.95) {
+      const g = GALAXY_BY_ID.get(state.focusedGalaxyId);
+      state.focusedGalaxyId = null;
+      const gpos = g ? galaxyWorldPos(g) : { wx: 0, wy: 0, wz: 0 };
+      if (is3D) {
+        state.cam3d.tx = state.cam3d.targetTx = gpos.wx;
+        state.cam3d.ty = state.cam3d.targetTy = gpos.wy;
+        state.cam3d.tz = state.cam3d.targetTz = gpos.wz;
+        state.cam3d.zoom = state.cam3d.targetZoom = 0.65;
+        state.cam3d.animating = false;
+        $$(".scale3d-btn").forEach((b) => b.classList.remove("active"));
+        updateFocusBanners();
+        update3DScaleReadout();
+      } else {
+        state.cam.x = state.cam.targetX = gpos.wx;
+        state.cam.y = state.cam.targetY = gpos.wy;
+        state.cam.zoom = state.cam.targetZoom = 0.65;
+        state.cam.animating = false;
+        $$(".scale-btn").forEach((b) => b.classList.remove("active"));
+        updateFocusBanners();
+        updateScaleReadout();
+      }
+      return true;
+    }
+    return false;
   }
 
   function updateFocusBanners() {
@@ -692,6 +757,12 @@
         ctx.fillText(fstar.name, origin.sx + 12, origin.sy - 10);
         hits.push({ item: fstar, sx: origin.sx, sy: origin.sy, r: 14 });
 
+        if (realistic) {
+          ctx.fillStyle = "rgba(56, 189, 248, 0.82)";
+          ctx.font = "11px -apple-system, sans-serif";
+          ctx.fillText("Realistic Keplerian Orbits (measured eccentricities e)", 16, 86);
+        }
+
         // All planets in this star system
         plist.forEach((p, idx) => {
           const matches = planetMatchesFilter(p);
@@ -733,7 +804,9 @@
           ctx.arc(scr.sx, scr.sy, pr, 0, Math.PI * 2);
           ctx.fill();
 
-          const auTxt = pt.au ? ` (${pt.au.toFixed(3)} AU)` : "";
+          const auTxt = pt.au
+            ? ` (${pt.au.toFixed(3)} AU${realistic && p.eccentricity && p.eccentricity >= 0.05 ? `, e=${p.eccentricity.toFixed(2)}` : ""})`
+            : "";
           ctx.fillStyle = "#f1f5f9";
           ctx.font = "600 11px -apple-system, sans-serif";
           ctx.fillText(p.name + auTxt, scr.sx + pr + 6, scr.sy + 4);
@@ -822,6 +895,33 @@
             ctx.font = "10.5px -apple-system, sans-serif";
             ctx.fillStyle = "rgba(253, 230, 138, 0.8)";
             ctx.fillText("Galactic Center (Sgr A*, 26.7 kly)", sgrPos.sx + 6, sgrPos.sy + 3);
+          }
+
+          // Sun's Realistic Galactic Orbit around Sgr A* (R = 26,670 ly, ~230 Myr, e ≈ 0.07)
+          const sunGalR = worldDistFromLy(26670) * state.cam.zoom;
+          if (state.orbitMode === "realistic" && sunGalR > 36 && sunGalR < w * 3.5) {
+            ctx.strokeStyle = "rgba(251, 191, 36, 0.42)";
+            ctx.lineWidth = 1.25;
+            ctx.setLineDash([5, 5]);
+            ctx.beginPath();
+            ctx.arc(sgrPos.sx, sgrPos.sy, sunGalR, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            // Direction arrow near Sol's galactic azimuth
+            const arrX = origin.sx;
+            const arrY = origin.sy;
+            ctx.fillStyle = "#fbbf24";
+            ctx.beginPath();
+            ctx.moveTo(arrX, arrY - 12);
+            ctx.lineTo(arrX - 4, arrY - 4);
+            ctx.lineTo(arrX + 4, arrY - 4);
+            ctx.closePath();
+            ctx.fill();
+            if (sunGalR < Math.max(w, h) * 1.4) {
+              ctx.font = "10.5px -apple-system, sans-serif";
+              ctx.fillStyle = "rgba(253, 230, 138, 0.85)";
+              ctx.fillText("Sun Galactic Orbit (~230 Myr, 230 km/s, e≈0.07)", sgrPos.sx - 125, sgrPos.sy - sunGalR - 8);
+            }
           }
 
           // Clickable Milky Way Halo Label
@@ -1007,6 +1107,18 @@
       ctx.fillStyle = "#ede9fe";
       ctx.font = "600 11.5px -apple-system, sans-serif";
       ctx.fillText(g.shortName, scr.sx + haloR * 0.82 + 6, scr.sy + 4);
+      const galPlanets = DATA.planets.filter((p) => p.galaxyId === g.id);
+      if (isFocused && galPlanets.length === 0) {
+        ctx.fillStyle = "rgba(196, 181, 253, 0.88)";
+        ctx.font = "11px -apple-system, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(
+          "No planets detected yet at this distance — showing real landmark stars & clusters",
+          scr.sx,
+          scr.sy + haloR * 0.82 + 22
+        );
+        ctx.textAlign = "left";
+      }
       ctx.globalAlpha = 1;
       hits.push({ item: g, sx: scr.sx, sy: scr.sy, r: Math.max(22, haloR * 0.78) });
     }
@@ -1487,7 +1599,7 @@
               const suffix = sysScale.isSolar && p.inclinationDeg
                 ? ` (${p.inclinationDeg.toFixed(1)}°)`
                 : !sysScale.isSolar && p.semiMajorAu
-                ? ` (${p.semiMajorAu} AU)`
+                ? ` (${p.semiMajorAu} AU${realistic && p.eccentricity && p.eccentricity >= 0.05 ? `, e=${p.eccentricity.toFixed(2)}` : ""})`
                 : "";
               const lbl = p.name.replace(" (Dwarf Planet)", "") + suffix;
               ctx.font = "10.5px -apple-system, sans-serif";
@@ -1575,6 +1687,25 @@
         });
       });
 
+      const galPlanets3d = fgal ? DATA.planets.filter((p) => p.galaxyId === fgal.id) : [];
+      if (fgal && galPlanets3d.length === 0) {
+        drawQueue.push({
+          depth: -99999,
+          draw: () => {
+            ctx.save();
+            ctx.fillStyle = "rgba(196, 181, 253, 0.88)";
+            ctx.font = "11.5px -apple-system, sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText(
+              "No planets detected yet at this distance — showing real landmark stars & clusters",
+              w / 2,
+              h - 58
+            );
+            ctx.restore();
+          },
+        });
+      }
+
     // BRANCH C: CONTINUOUS 3D INTERSTELLAR / MILKY WAY / EXTRAGALACTIC VIEW (ALL 105 STARS + ALL 12 GALAXIES)
     } else {
       drawPlaneGrid(
@@ -1600,6 +1731,27 @@
         ctx.beginPath();
         ctx.arc(sgrPos.sx, sgrPos.sy, 3.2, 0, Math.PI * 2);
         ctx.fill();
+        if (realistic && mwPx > 60 && mwPx < w * 4) {
+          const rOrb = worldDistFromLy(26670);
+          ctx.save();
+          ctx.strokeStyle = "rgba(251, 191, 36, 0.42)";
+          ctx.lineWidth = 1.2;
+          ctx.setLineDash([5, 5]);
+          ctx.beginPath();
+          for (let k = 0; k <= 72; k++) {
+            const a = (k / 72) * Math.PI * 2;
+            const pt = project3D(rOrb + Math.cos(a) * rOrb, Math.sin(a) * rOrb, 0, canvas);
+            if (k === 0) ctx.moveTo(pt.sx, pt.sy);
+            else ctx.lineTo(pt.sx, pt.sy);
+          }
+          ctx.stroke();
+          ctx.setLineDash([]);
+          const topPt = project3D(rOrb, -rOrb, 0, canvas);
+          ctx.fillStyle = "rgba(253, 230, 138, 0.85)";
+          ctx.font = "10px -apple-system, sans-serif";
+          ctx.fillText("Sun Galactic Orbit (~230 Myr)", topPt.sx + 6, topPt.sy);
+          ctx.restore();
+        }
       }
 
       // Render ALL 105 stars continuously (zero maxLy hiding so all 81 HZ candidates are always reachable!)
@@ -3154,7 +3306,12 @@
         const my = e.clientY - rect.top;
         const before = screenToWorld(mx, my, mapCanvas);
         const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
-        state.cam.zoom = Math.max(0.11, Math.min(40, state.cam.zoom * factor));
+        const nextZoom = Math.max(minCosmicZoom(mapCanvas), Math.min(40, state.cam.zoom * factor));
+        if (factor < 1 && maybeAutoExitFocusOnZoomOut(false, nextZoom)) {
+          renderCosmicMap();
+          return;
+        }
+        state.cam.zoom = nextZoom;
         const after = screenToWorld(mx, my, mapCanvas);
         state.cam.x += before.wx - after.wx;
         state.cam.y += before.wy - after.wy;
@@ -3252,7 +3409,12 @@
         const my = e.clientY - rect.top;
         const before = unproject3DPlane(mx, my, c3d);
         const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
-        state.cam3d.zoom = Math.max(0.11, Math.min(40, state.cam3d.zoom * factor));
+        const nextZoom = Math.max(minCosmicZoom(c3d), Math.min(40, state.cam3d.zoom * factor));
+        if (factor < 1 && maybeAutoExitFocusOnZoomOut(true, nextZoom)) {
+          render3DView();
+          return;
+        }
+        state.cam3d.zoom = nextZoom;
         state.cam3d.targetZoom = state.cam3d.zoom;
         const after = unproject3DPlane(mx, my, c3d);
         state.cam3d.tx += before.wx - after.wx;
@@ -3360,12 +3522,16 @@
       PLANETS_BY_STAR.get(p.starId).push(p);
     }
 
-    // Populate Header Stats & Habitability Counts
+    // Populate Header Stats & About Summary + Habitability Counts
     const c = DATA.meta.counts;
-    $("#dataset-stats-badge").textContent =
+    const statsSummaryText =
       `${DATA.meta.nasaTotalConfirmedExoplanets.toLocaleString()} NASA Confirmed Exoplanets • ` +
       `${c.totalPotentiallyHabitable} Potentially Habitable (${c.conservativeHz} Conservative / ${c.optimisticHz} Optimistic) • ` +
       `${c.stars} Stars • ${c.galaxies} Galaxies`;
+    const badgeEl = $("#dataset-stats-badge");
+    if (badgeEl) badgeEl.textContent = statsSummaryText;
+    const aboutStatsEl = $("#about-stats-summary");
+    if (aboutStatsEl) aboutStatsEl.textContent = statsSummaryText;
 
     $("#cnt-hab-earth").textContent = DATA.planets.filter((p) => p.habitability === "earth").length;
     $("#cnt-hab-con").textContent = c.conservativeHz;
@@ -3398,7 +3564,14 @@
     );
 
     $("#btn-zoom-in").addEventListener("click", () => animateCamera(state.cam.x, state.cam.y, state.cam.zoom * 1.45));
-    $("#btn-zoom-out").addEventListener("click", () => animateCamera(state.cam.x, state.cam.y, state.cam.zoom / 1.45));
+    $("#btn-zoom-out").addEventListener("click", () => {
+      const nextZoom = Math.max(minCosmicZoom($("#cosmic-canvas")), state.cam.zoom / 1.45);
+      if (maybeAutoExitFocusOnZoomOut(false, nextZoom)) {
+        renderCosmicMap();
+        return;
+      }
+      animateCamera(state.cam.x, state.cam.y, nextZoom);
+    });
     $("#btn-zoom-reset").addEventListener("click", () => setScalePreset("local"));
     $("#btn-return-milkyway").addEventListener("click", () => returnToMilkyWay("milkyway"));
     $("#btn-3d-return-mw").addEventListener("click", () => returnToMilkyWay("milkyway"));
@@ -3412,7 +3585,12 @@
       state.cam3d.animating = true;
     });
     $("#btn-3d-zoom-out").addEventListener("click", () => {
-      state.cam3d.targetZoom = Math.max(0.11, state.cam3d.zoom / 1.35);
+      const nextZoom = Math.max(minCosmicZoom($("#canvas-3d")), state.cam3d.zoom / 1.35);
+      if (maybeAutoExitFocusOnZoomOut(true, nextZoom)) {
+        render3DView();
+        return;
+      }
+      state.cam3d.targetZoom = nextZoom;
       state.cam3d.animating = true;
     });
     $("#btn-3d-reset").addEventListener("click", () => {
@@ -3547,7 +3725,7 @@
       if (it) centerOnObject(it);
     });
 
-    // Methodology modal
+    // Methodology & About modals
     $("#btn-methodology").addEventListener("click", () => {
       $("#methodology-modal").classList.remove("hidden");
       renderModalTab("human");
@@ -3557,6 +3735,14 @@
       if (e.target === $("#methodology-modal")) $("#methodology-modal").classList.add("hidden");
     });
     $$(".modal-tab").forEach((b) => b.addEventListener("click", () => renderModalTab(b.dataset.mtab)));
+
+    if ($("#btn-about") && $("#about-modal")) {
+      $("#btn-about").addEventListener("click", () => $("#about-modal").classList.remove("hidden"));
+      $("#btn-close-about").addEventListener("click", () => $("#about-modal").classList.add("hidden"));
+      $("#about-modal").addEventListener("click", (e) => {
+        if (e.target === $("#about-modal")) $("#about-modal").classList.add("hidden");
+      });
+    }
 
     // Global Search Autocomplete
     const searchInput = $("#global-search");
@@ -3602,6 +3788,7 @@
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         $("#methodology-modal").classList.add("hidden");
+        if ($("#about-modal")) $("#about-modal").classList.add("hidden");
         searchDrop.classList.add("hidden");
       }
     });
