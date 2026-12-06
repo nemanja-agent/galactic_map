@@ -106,6 +106,35 @@
   // ---------- Utility helpers ----------
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+  const isMobileViewport = () => window.innerWidth <= 900;
+
+  function openSidebarDrawer() {
+    $("#filter-sidebar")?.classList.remove("hidden");
+    $("#btn-open-sidebar")?.classList.add("hidden");
+    if (isMobileViewport()) {
+      $("#drawer-backdrop")?.classList.remove("hidden");
+      $("#inspector-drawer")?.classList.add("hidden");
+    }
+  }
+
+  function closeSidebarDrawer() {
+    $("#filter-sidebar")?.classList.add("hidden");
+    $("#btn-open-sidebar")?.classList.remove("hidden");
+    $("#drawer-backdrop")?.classList.add("hidden");
+  }
+
+  function findClosestHit(targets, mx, my, extraRadius = 0) {
+    let found = null;
+    let bestDist = Infinity;
+    for (const ht of targets) {
+      const d = Math.hypot(mx - ht.sx, my - ht.sy);
+      if (d <= ht.r + extraRadius && d < bestDist) {
+        bestDist = d;
+        found = ht.item;
+      }
+    }
+    return found;
+  }
 
   function esc(str) {
     return String(str ?? "")
@@ -2654,6 +2683,7 @@
   }
 
   function renderInspector(item) {
+    if (isMobileViewport()) closeSidebarDrawer();
     const drawer = $("#inspector-drawer");
     drawer.classList.remove("hidden");
     const body = $("#inspector-body");
@@ -3198,6 +3228,7 @@
 
   function switchView(view) {
     state.view = view;
+    $(".workspace")?.setAttribute("data-view", view);
     $$(".view-tab").forEach((t) => {
       const act = t.dataset.view === view;
       t.classList.toggle("active", act);
@@ -3218,13 +3249,30 @@
     else if (view === "catalog") renderCatalogTable();
   }
 
-  // ---------- Canvas Mouse & Wheel Interactions ----------
+  // ---------- Canvas Mouse, Touch & Wheel Interactions ----------
   function setupCanvasEvents() {
     const mapCanvas = $("#cosmic-canvas");
     let dragging = false;
     let moved = false;
     let lastX = 0;
     let lastY = 0;
+    let touchPinchDist2d = 0;
+    let touchMoved2d = false;
+    let touchPinched2d = false;
+    let lastTouchEnd2d = 0;
+
+    function handleCanvasHit2d(mx, my, extraRadius = 0) {
+      const found = findClosestHit(state.hitTargets, mx, my, extraRadius);
+      if (found) {
+        if (found.type === "galaxy" && found.id !== "gal_milky_way") {
+          selectObject(found.id, true);
+        } else if (found.type === "star" && state.focusedStarId !== found.id) {
+          selectObject(found.id, true);
+        } else {
+          selectObject(found.id, false);
+        }
+      }
+    }
 
     mapCanvas.addEventListener("mousedown", (e) => {
       dragging = true;
@@ -3254,17 +3302,7 @@
     mapCanvas.addEventListener("mousemove", (e) => {
       if (dragging) return;
       const rect = mapCanvas.getBoundingClientRect();
-      const mx = e.clientX - rect.left;
-      const my = e.clientY - rect.top;
-      let found = null;
-      let bestDist = Infinity;
-      for (const ht of state.hitTargets) {
-        const d = Math.hypot(mx - ht.sx, my - ht.sy);
-        if (d <= ht.r && d < bestDist) {
-          bestDist = d;
-          found = ht.item;
-        }
-      }
+      const found = findClosestHit(state.hitTargets, e.clientX - rect.left, e.clientY - rect.top);
       showHoverTooltip(found, e.clientX, e.clientY);
       mapCanvas.style.cursor = found ? "pointer" : "grab";
     });
@@ -3272,28 +3310,112 @@
     mapCanvas.addEventListener("mouseleave", () => showHoverTooltip(null));
 
     mapCanvas.addEventListener("click", (e) => {
-      if (moved) return;
+      if (Date.now() - lastTouchEnd2d < 450 || moved) return;
       const rect = mapCanvas.getBoundingClientRect();
-      const mx = e.clientX - rect.left;
-      const my = e.clientY - rect.top;
-      let found = null;
-      let bestDist = Infinity;
-      for (const ht of state.hitTargets) {
-        const d = Math.hypot(mx - ht.sx, my - ht.sy);
-        if (d <= ht.r && d < bestDist) {
-          bestDist = d;
-          found = ht.item;
+      handleCanvasHit2d(e.clientX - rect.left, e.clientY - rect.top);
+    });
+
+    mapCanvas.addEventListener(
+      "touchstart",
+      (e) => {
+        if (e.touches.length === 0) return;
+        e.preventDefault();
+        showHoverTooltip(null);
+        state.cam.animating = false;
+        if (e.touches.length === 1) {
+          dragging = true;
+          touchMoved2d = false;
+          touchPinched2d = false;
+          lastX = e.touches[0].clientX;
+          lastY = e.touches[0].clientY;
+        } else if (e.touches.length >= 2) {
+          dragging = false;
+          touchPinched2d = true;
+          const [t0, t1] = e.touches;
+          touchPinchDist2d = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+          lastX = (t0.clientX + t1.clientX) / 2;
+          lastY = (t0.clientY + t1.clientY) / 2;
         }
-      }
-      if (found) {
-        if (found.type === "galaxy" && found.id !== "gal_milky_way") {
-          selectObject(found.id, true);
-        } else if (found.type === "star" && state.focusedStarId !== found.id) {
-          selectObject(found.id, true);
-        } else {
-          selectObject(found.id, false);
+      },
+      { passive: false }
+    );
+
+    mapCanvas.addEventListener(
+      "touchmove",
+      (e) => {
+        if (state.view !== "map" || e.touches.length === 0) return;
+        e.preventDefault();
+        if (e.touches.length === 1 && dragging) {
+          const tx = e.touches[0].clientX;
+          const ty = e.touches[0].clientY;
+          const dx = tx - lastX;
+          const dy = ty - lastY;
+          if (Math.hypot(dx, dy) > 6) touchMoved2d = true;
+          state.cam.x -= dx / state.cam.zoom;
+          state.cam.y -= dy / state.cam.zoom;
+          lastX = tx;
+          lastY = ty;
+          renderCosmicMap();
+        } else if (e.touches.length >= 2) {
+          const [t0, t1] = e.touches;
+          const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+          const cx = (t0.clientX + t1.clientX) / 2;
+          const cy = (t0.clientY + t1.clientY) / 2;
+          const rect = mapCanvas.getBoundingClientRect();
+          const mx = cx - rect.left;
+          const my = cy - rect.top;
+          if (touchPinchDist2d > 8 && dist > 8) {
+            const factor = dist / touchPinchDist2d;
+            const before = screenToWorld(mx, my, mapCanvas);
+            const nextZoom = Math.max(minCosmicZoom(mapCanvas), Math.min(40, state.cam.zoom * factor));
+            if (factor < 1 && maybeAutoExitFocusOnZoomOut(false, nextZoom)) {
+              touchPinchDist2d = dist;
+              lastX = cx;
+              lastY = cy;
+              renderCosmicMap();
+              return;
+            }
+            state.cam.zoom = nextZoom;
+            const after = screenToWorld(mx, my, mapCanvas);
+            state.cam.x += before.wx - after.wx;
+            state.cam.y += before.wy - after.wy;
+            updateScaleReadout();
+          }
+          state.cam.x -= (cx - lastX) / state.cam.zoom;
+          state.cam.y -= (cy - lastY) / state.cam.zoom;
+          touchPinchDist2d = dist;
+          lastX = cx;
+          lastY = cy;
+          renderCosmicMap();
         }
-      }
+      },
+      { passive: false }
+    );
+
+    mapCanvas.addEventListener(
+      "touchend",
+      (e) => {
+        lastTouchEnd2d = Date.now();
+        if (e.touches.length === 1) {
+          dragging = true;
+          touchMoved2d = true;
+          touchPinchDist2d = 0;
+          lastX = e.touches[0].clientX;
+          lastY = e.touches[0].clientY;
+          return;
+        }
+        if (dragging && !touchMoved2d && !touchPinched2d && e.changedTouches.length === 1) {
+          const rect = mapCanvas.getBoundingClientRect();
+          handleCanvasHit2d(e.changedTouches[0].clientX - rect.left, e.changedTouches[0].clientY - rect.top, 12);
+        }
+        dragging = false;
+        touchPinchDist2d = 0;
+      },
+      { passive: false }
+    );
+    mapCanvas.addEventListener("touchcancel", () => {
+      dragging = false;
+      touchPinchDist2d = 0;
     });
 
     mapCanvas.addEventListener(
@@ -3321,13 +3443,27 @@
       { passive: false }
     );
 
-    // 3D Canvas interactions (drag to orbit around pivot, Shift+drag or right-drag to pan plane, wheel zooms to cursor, click star/galaxy to focus)
+    // 3D Canvas interactions (drag/touch to orbit around pivot, Shift+drag or 2-finger pan, wheel/pinch zooms to cursor, click/tap star/galaxy to focus)
     const c3d = $("#canvas-3d");
     let drag3d = false;
     let moved3d = false;
     let pan3d = false;
     let lx3d = 0;
     let ly3d = 0;
+    let pinchDist3d = 0;
+    let touchPinched3d = false;
+    let lastTouchEnd3d = 0;
+
+    function handleCanvasHit3d(mx, my, extraRadius = 0) {
+      const item = findClosestHit(state.hitTargets3d, mx, my, extraRadius);
+      if (item) {
+        const shouldFocus =
+          (item.type === "galaxy" && item.id !== "gal_milky_way") ||
+          (item.type === "star" && state.focusedStarId !== item.id);
+        selectObject(item.id, shouldFocus);
+      }
+    }
+
     c3d.addEventListener("contextmenu", (e) => e.preventDefault());
     c3d.addEventListener("mousedown", (e) => {
       drag3d = true;
@@ -3370,34 +3506,130 @@
     c3d.addEventListener("mousemove", (e) => {
       if (drag3d) return;
       const rect = c3d.getBoundingClientRect();
-      const mx = e.clientX - rect.left;
-      const my = e.clientY - rect.top;
-      let found = null;
-      for (const ht of state.hitTargets3d) {
-        if (Math.hypot(mx - ht.sx, my - ht.sy) <= ht.r) {
-          found = ht.item;
-          break;
-        }
-      }
+      const found = findClosestHit(state.hitTargets3d, e.clientX - rect.left, e.clientY - rect.top);
       showHoverTooltip(found, e.clientX, e.clientY);
       c3d.style.cursor = found ? "pointer" : "grab";
     });
     c3d.addEventListener("mouseleave", () => showHoverTooltip(null));
     c3d.addEventListener("click", (e) => {
-      if (moved3d) return;
+      if (Date.now() - lastTouchEnd3d < 450 || moved3d) return;
       const rect = c3d.getBoundingClientRect();
-      const mx = e.clientX - rect.left;
-      const my = e.clientY - rect.top;
-      for (const ht of state.hitTargets3d) {
-        if (Math.hypot(mx - ht.sx, my - ht.sy) <= ht.r) {
-          const item = ht.item;
-          const shouldFocus =
-            (item.type === "galaxy" && item.id !== "gal_milky_way") ||
-            (item.type === "star" && state.focusedStarId !== item.id);
-          selectObject(item.id, shouldFocus);
+      handleCanvasHit3d(e.clientX - rect.left, e.clientY - rect.top);
+    });
+    c3d.addEventListener(
+      "touchstart",
+      (e) => {
+        if (e.touches.length === 0) return;
+        e.preventDefault();
+        showHoverTooltip(null);
+        state.cam3d.animating = false;
+        if (e.touches.length === 1) {
+          drag3d = true;
+          moved3d = false;
+          touchPinched3d = false;
+          lx3d = e.touches[0].clientX;
+          ly3d = e.touches[0].clientY;
+        } else if (e.touches.length >= 2) {
+          drag3d = false;
+          touchPinched3d = true;
+          const [t0, t1] = e.touches;
+          pinchDist3d = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+          lx3d = (t0.clientX + t1.clientX) / 2;
+          ly3d = (t0.clientY + t1.clientY) / 2;
+        }
+      },
+      { passive: false }
+    );
+    c3d.addEventListener(
+      "touchmove",
+      (e) => {
+        if (state.view !== "map3d" || e.touches.length === 0) return;
+        e.preventDefault();
+        if (e.touches.length === 1 && drag3d) {
+          const tx = e.touches[0].clientX;
+          const ty = e.touches[0].clientY;
+          const dx = tx - lx3d;
+          const dy = ty - ly3d;
+          if (Math.hypot(dx, dy) > 6) moved3d = true;
+          state.cam3d.yaw -= dx * 0.008;
+          state.cam3d.pitch = Math.max(0.03, Math.min(1.56, state.cam3d.pitch + dy * 0.007));
+          state.cam3d.targetYaw = state.cam3d.yaw;
+          state.cam3d.targetPitch = state.cam3d.pitch;
+          lx3d = tx;
+          ly3d = ty;
+          render3DView();
+        } else if (e.touches.length >= 2) {
+          const [t0, t1] = e.touches;
+          const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+          const cx = (t0.clientX + t1.clientX) / 2;
+          const cy = (t0.clientY + t1.clientY) / 2;
+          const rect = c3d.getBoundingClientRect();
+          const mx = cx - rect.left;
+          const my = cy - rect.top;
+          if (pinchDist3d > 8 && dist > 8) {
+            const before = unproject3DPlane(mx, my, c3d);
+            const factor = dist / pinchDist3d;
+            const nextZoom = Math.max(minCosmicZoom(c3d), Math.min(40, state.cam3d.zoom * factor));
+            if (factor < 1 && maybeAutoExitFocusOnZoomOut(true, nextZoom)) {
+              pinchDist3d = dist;
+              lx3d = cx;
+              ly3d = cy;
+              render3DView();
+              return;
+            }
+            state.cam3d.zoom = nextZoom;
+            state.cam3d.targetZoom = state.cam3d.zoom;
+            const after = unproject3DPlane(mx, my, c3d);
+            state.cam3d.tx += before.wx - after.wx;
+            state.cam3d.ty += before.wy - after.wy;
+          }
+          const dx = cx - lx3d;
+          const dy = cy - ly3d;
+          if (Math.abs(dx) > 0 || Math.abs(dy) > 0) {
+            const dpr = window.devicePixelRatio || 1;
+            const w = c3d.width / dpr;
+            const h = c3d.height / dpr;
+            const p0 = unproject3DPlane(w / 2, h / 2, c3d);
+            const p1 = unproject3DPlane(w / 2 + dx, h / 2 + dy, c3d);
+            state.cam3d.tx += p0.wx - p1.wx;
+            state.cam3d.ty += p0.wy - p1.wy;
+          }
+          state.cam3d.targetTx = state.cam3d.tx;
+          state.cam3d.targetTy = state.cam3d.ty;
+          update3DScaleReadout();
+          pinchDist3d = dist;
+          lx3d = cx;
+          ly3d = cy;
+          render3DView();
+        }
+      },
+      { passive: false }
+    );
+    c3d.addEventListener(
+      "touchend",
+      (e) => {
+        lastTouchEnd3d = Date.now();
+        if (e.touches.length === 1) {
+          drag3d = true;
+          moved3d = true;
+          pinchDist3d = 0;
+          lx3d = e.touches[0].clientX;
+          ly3d = e.touches[0].clientY;
           return;
         }
-      }
+        if (drag3d && !moved3d && !touchPinched3d && e.changedTouches.length === 1) {
+          const rect = c3d.getBoundingClientRect();
+          handleCanvasHit3d(e.changedTouches[0].clientX - rect.left, e.changedTouches[0].clientY - rect.top, 12);
+        }
+        drag3d = false;
+        touchPinched3d = false;
+        pinchDist3d = 0;
+      },
+      { passive: false }
+    );
+    c3d.addEventListener("touchcancel", () => {
+      drag3d = false;
+      pinchDist3d = 0;
     });
     c3d.addEventListener(
       "wheel",
@@ -3427,34 +3659,127 @@
       { passive: false }
     );
 
-    // HZ Canvas interactions
+    // HZ Canvas interactions (mouse & touch)
     const hzCanvas = $("#hz-canvas");
+    let hzTouchDrag = false;
+    let hzTouchMoved = false;
+    let hzPinched = false;
+    let hzPinchDist = 0;
+    let hzLastX = 0;
+    let hzLastY = 0;
+    let lastTouchEndHz = 0;
+
     hzCanvas.addEventListener("mousemove", (e) => {
       const rect = hzCanvas.getBoundingClientRect();
-      const mx = e.clientX - rect.left;
-      const my = e.clientY - rect.top;
-      let found = null;
-      for (const ht of state.hzHitTargets) {
-        if (Math.hypot(mx - ht.sx, my - ht.sy) <= ht.r) {
-          found = ht.item;
-          break;
-        }
-      }
+      const found = findClosestHit(state.hzHitTargets, e.clientX - rect.left, e.clientY - rect.top);
       showHoverTooltip(found, e.clientX, e.clientY);
       hzCanvas.style.cursor = found ? "pointer" : "crosshair";
     });
     hzCanvas.addEventListener("mouseleave", () => showHoverTooltip(null));
     hzCanvas.addEventListener("click", (e) => {
+      if (Date.now() - lastTouchEndHz < 450) return;
       const rect = hzCanvas.getBoundingClientRect();
-      const mx = e.clientX - rect.left;
-      const my = e.clientY - rect.top;
-      for (const ht of state.hzHitTargets) {
-        if (Math.hypot(mx - ht.sx, my - ht.sy) <= ht.r) {
-          selectObject(ht.item.id);
+      const found = findClosestHit(state.hzHitTargets, e.clientX - rect.left, e.clientY - rect.top);
+      if (found) selectObject(found.id);
+    });
+    hzCanvas.addEventListener(
+      "touchstart",
+      (e) => {
+        if (e.touches.length === 0) return;
+        e.preventDefault();
+        showHoverTooltip(null);
+        if (e.touches.length === 1) {
+          hzTouchDrag = true;
+          hzTouchMoved = false;
+          hzPinched = false;
+          hzLastX = e.touches[0].clientX;
+          hzLastY = e.touches[0].clientY;
+        } else if (e.touches.length >= 2) {
+          hzTouchDrag = false;
+          hzPinched = true;
+          const [t0, t1] = e.touches;
+          hzPinchDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+          hzLastX = (t0.clientX + t1.clientX) / 2;
+          hzLastY = (t0.clientY + t1.clientY) / 2;
+        }
+      },
+      { passive: false }
+    );
+    hzCanvas.addEventListener(
+      "touchmove",
+      (e) => {
+        if (state.view !== "hz" || e.touches.length === 0) return;
+        e.preventDefault();
+        const pw = Math.max(180, hzCanvas.clientWidth - 150);
+        const ph = Math.max(180, hzCanvas.clientHeight - 100);
+        if (e.touches.length === 1 && hzTouchDrag) {
+          const tx = e.touches[0].clientX;
+          const ty = e.touches[0].clientY;
+          const dx = tx - hzLastX;
+          const dy = ty - hzLastY;
+          if (Math.hypot(dx, dy) > 6) hzTouchMoved = true;
+          const logMin = Math.log10(state.hzCam.xMin);
+          const logMax = Math.log10(state.hzCam.xMax);
+          const dLog = (dx / pw) * (logMax - logMin);
+          const nextLogMin = Math.max(Math.log10(0.04), Math.min(Math.log10(4), logMin + dLog));
+          const nextLogMax = nextLogMin + (logMax - logMin);
+          state.hzCam.xMin = Math.pow(10, nextLogMin);
+          state.hzCam.xMax = Math.pow(10, nextLogMax);
+          const ySpan = state.hzCam.yMax - state.hzCam.yMin;
+          const dTeff = (dy / ph) * ySpan;
+          state.hzCam.yMin = Math.max(1800, Math.min(6000, state.hzCam.yMin + dTeff));
+          state.hzCam.yMax = state.hzCam.yMin + ySpan;
+          hzLastX = tx;
+          hzLastY = ty;
+          renderHzChart();
+        } else if (e.touches.length >= 2) {
+          const [t0, t1] = e.touches;
+          const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+          if (hzPinchDist > 8 && dist > 8) {
+            const f = hzPinchDist / dist;
+            const xc = (state.hzCam.xMin + state.hzCam.xMax) / 2;
+            const yc = (state.hzCam.yMin + state.hzCam.yMax) / 2;
+            const xr = Math.min(6, Math.max(0.4, (state.hzCam.xMax - state.hzCam.xMin) * f));
+            const yr = Math.min(5500, Math.max(800, (state.hzCam.yMax - state.hzCam.yMin) * f));
+            state.hzCam.xMin = Math.max(0.05, xc - xr / 2);
+            state.hzCam.xMax = xc + xr / 2;
+            state.hzCam.yMin = Math.max(2000, yc - yr / 2);
+            state.hzCam.yMax = Math.min(7800, yc + yr / 2);
+            hzPinchDist = dist;
+            renderHzChart();
+          }
+        }
+      },
+      { passive: false }
+    );
+    hzCanvas.addEventListener(
+      "touchend",
+      (e) => {
+        lastTouchEndHz = Date.now();
+        if (e.touches.length === 1) {
+          hzTouchDrag = true;
+          hzTouchMoved = true;
+          hzPinchDist = 0;
+          hzLastX = e.touches[0].clientX;
+          hzLastY = e.touches[0].clientY;
           return;
         }
-      }
-    });
+        if (hzTouchDrag && !hzTouchMoved && !hzPinched && e.changedTouches.length === 1) {
+          const rect = hzCanvas.getBoundingClientRect();
+          const found = findClosestHit(
+            state.hzHitTargets,
+            e.changedTouches[0].clientX - rect.left,
+            e.changedTouches[0].clientY - rect.top,
+            12
+          );
+          if (found) selectObject(found.id);
+        }
+        hzTouchDrag = false;
+        hzPinched = false;
+        hzPinchDist = 0;
+      },
+      { passive: false }
+    );
     hzCanvas.addEventListener(
       "wheel",
       (e) => {
@@ -3702,14 +4027,15 @@
 
     // Sidebar collapse
     $("#btn-toggle-sidebar").addEventListener("click", () => {
-      $("#filter-sidebar").classList.add("hidden");
-      $("#btn-open-sidebar").classList.remove("hidden");
+      closeSidebarDrawer();
       setTimeout(() => { renderCosmicMap(); render3DView(); renderHzChart(); }, 40);
     });
     $("#btn-open-sidebar").addEventListener("click", () => {
-      $("#filter-sidebar").classList.remove("hidden");
-      $("#btn-open-sidebar").classList.add("hidden");
+      openSidebarDrawer();
       setTimeout(() => { renderCosmicMap(); render3DView(); renderHzChart(); }, 40);
+    });
+    $("#drawer-backdrop")?.addEventListener("click", () => {
+      closeSidebarDrawer();
     });
 
     // Inspector close & locate
@@ -3722,7 +4048,10 @@
     });
     $("#btn-insp-locate").addEventListener("click", () => {
       const it = BY_ID.get(state.selectedId);
-      if (it) centerOnObject(it);
+      if (it) {
+        centerOnObject(it);
+        if (isMobileViewport()) $("#inspector-drawer").classList.add("hidden");
+      }
     });
 
     // Methodology & About modals
@@ -3790,18 +4119,31 @@
         $("#methodology-modal").classList.add("hidden");
         if ($("#about-modal")) $("#about-modal").classList.add("hidden");
         searchDrop.classList.add("hidden");
+        if (isMobileViewport()) closeSidebarDrawer();
       }
     });
+
+    $(".workspace")?.setAttribute("data-view", state.view);
+    if (isMobileViewport()) {
+      closeSidebarDrawer();
+    }
 
     setupCanvasEvents();
     setScalePreset("local");
     state.cam.zoom = state.cam.targetZoom;
     state.cam.animating = false;
-    window.addEventListener("resize", () => {
+    let wasMobile = isMobileViewport();
+    const handleViewportResize = () => {
+      const mobileNow = isMobileViewport();
+      if (mobileNow && !wasMobile) closeSidebarDrawer();
+      if (!mobileNow) $("#drawer-backdrop")?.classList.add("hidden");
+      wasMobile = mobileNow;
       renderCosmicMap();
       render3DView();
       renderHzChart();
-    });
+    };
+    window.addEventListener("resize", handleViewportResize);
+    window.addEventListener("orientationchange", () => setTimeout(handleViewportResize, 80));
 
     updateScaleReadout();
     applyFiltersChanged();

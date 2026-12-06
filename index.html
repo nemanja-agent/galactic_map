@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Galactic Habitable Worlds Atlas</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🪐</text></svg>" />
   <link rel="stylesheet" href="styles.css" />
@@ -47,7 +47,7 @@
           <div id="search-results" class="search-dropdown hidden" role="listbox"></div>
         </div>
         <button id="btn-methodology" class="btn-primary-outline">
-          Human Life &amp; Methodology
+          <span class="hide-xs">Human Life &amp; </span>Methodology
         </button>
         <button id="btn-about" class="btn-primary-outline">
           About
@@ -57,6 +57,7 @@
 
     <!-- Main Workspace -->
     <div class="workspace">
+      <div id="drawer-backdrop" class="drawer-backdrop hidden" aria-hidden="true"></div>
       <!-- Left Filter Sidebar -->
       <aside id="filter-sidebar" class="sidebar">
         <div class="sidebar-header">
